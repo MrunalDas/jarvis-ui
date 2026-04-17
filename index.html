@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>J.A.R.V.I.S — Operational Interface</title>
+    <meta name="description" content="JARVIS — Just A Rather Very Intelligent System. Personal AI Assistant Interface.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700;900&family=JetBrains+Mono:wght@300;400;500&family=Rajdhani:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        /* ========== CSS RESET & BASE ========== */
+        *, *::before, *::after {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg: #000408;
+            --primary: #00d4ff;
+            --secondary: #0066ff;
+            --text: #e0f4ff;
+            --text-muted: #4a9eba;
+            --panel-bg: rgba(0, 10, 30, 0.85);
+            --border: rgba(0, 212, 255, 0.15);
+            --border-strong: rgba(0, 212, 255, 0.3);
+            --glow-sm: 0 0 10px rgba(0, 212, 255, 0.3);
+            --glow-md: 0 0 20px rgba(0, 212, 255, 0.4), 0 0 40px rgba(0, 212, 255, 0.15);
+            --glow-lg: 0 0 30px rgba(0, 212, 255, 0.5), 0 0 60px rgba(0, 212, 255, 0.2), 0 0 100px rgba(0, 212, 255, 0.1);
+        }
+
+        html, body {
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'JetBrains Mono', monospace;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        /* ========== SCANLINE OVERLAY ========== */
+        body::after {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 9998;
+            background: repeating-linear-gradient(
+                0deg,
+                transparent,
+                transparent 2px,
+                rgba(0, 212, 255, 0.015) 2px,
+                rgba(0, 212, 255, 0.015) 4px
+            );
+        }
+
+        /* ========== MAIN LAYOUT ========== */
+        #app {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        /* ========== HEADER ========== */
+        #header {
+            width: 100%;
+            text-align: center;
+            padding: 1.8vh 0 1.2vh 0;
+            position: relative;
+            z-index: 10;
+            flex-shrink: 0;
+        }
+
+        #header h1 {
+            font-family: 'Orbitron', sans-serif;
+            font-weight: 400;
+            font-size: clamp(1.2rem, 2.2vw, 2rem);
+            letter-spacing: 0.8em;
+            color: var(--primary);
+            text-shadow: var(--glow-md);
+            margin-bottom: 0.4vh;
+            text-indent: 0.8em;
+        }
+
+        #header .subtitle {
+            font-family: 'Rajdhani', sans-serif;
+            font-weight: 400;
+            font-size: clamp(0.55rem, 0.8vw, 0.75rem);
+            letter-spacing: 0.45em;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            opacity: 0.7;
+            text-indent: 0.45em;
+        }
+
+        #header-line {
+            width: 100%;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, var(--primary), transparent);
+            opacity: 0.3;
+            margin-top: 1vh;
+        }
+
+        /* ========== MAIN CONTENT ========== */
+        #main {
+            flex: 1;
+            display: flex;
+            min-height: 0;
+            position: relative;
+        }
+
+        /* ========== ORB AREA (LEFT) ========== */
+        #orb-area {
+            width: 65%;
+            height: 100%;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        /* Radial glow behind orb */
+        #orb-area::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 60%;
+            height: 60%;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(0, 100, 255, 0.08) 0%, rgba(0, 50, 130, 0.03) 40%, transparent 70%);
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        #three-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+        }
+
+        /* Corner brackets */
+        .corner-bracket {
+            position: absolute;
+            width: 3vw;
+            height: 3vw;
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        .corner-bracket::before,
+        .corner-bracket::after {
+            content: '';
+            position: absolute;
+            background: var(--primary);
+            opacity: 0.25;
+        }
+
+        .corner-tl { top: 8%; left: 10%; }
+        .corner-tl::before { top: 0; left: 0; width: 100%; height: 1px; }
+        .corner-tl::after { top: 0; left: 0; width: 1px; height: 100%; }
+
+        .corner-tr { top: 8%; right: 3%; }
+        .corner-tr::before { top: 0; right: 0; left: 0; width: 100%; height: 1px; }
+        .corner-tr::after { top: 0; right: 0; width: 1px; height: 100%; }
+
+        .corner-bl { bottom: 8%; left: 10%; }
+        .corner-bl::before { bottom: 0; left: 0; width: 100%; height: 1px; }
+        .corner-bl::after { bottom: 0; left: 0; width: 1px; height: 100%; }
+
+        .corner-br { bottom: 8%; right: 3%; }
+        .corner-br::before { bottom: 0; right: 0; left: 0; width: 100%; height: 1px; }
+        .corner-br::after { bottom: 0; right: 0; width: 1px; height: 100%; }
+
+        /* ========== CHAT PANEL (RIGHT) ========== */
+        #chat-panel {
+            width: 35%;
+            height: 100%;
+            background: var(--panel-bg);
+            border-left: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            z-index: 10;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+
+        #chat-header {
+            padding: 2vh 1.5vw;
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+        }
+
+        #chat-header h2 {
+            font-family: 'Orbitron', sans-serif;
+            font-weight: 500;
+            font-size: clamp(0.6rem, 0.85vw, 0.8rem);
+            letter-spacing: 0.3em;
+            color: var(--primary);
+            text-shadow: var(--glow-sm);
+            text-indent: 0.3em;
+        }
+
+        #chat-header .chat-subtitle {
+            font-family: 'Rajdhani', sans-serif;
+            font-size: clamp(0.5rem, 0.65vw, 0.65rem);
+            color: var(--text-muted);
+            letter-spacing: 0.15em;
+            margin-top: 0.3vh;
+            opacity: 0.6;
+        }
+
+        #chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 2vh 1.2vw;
+            display: flex;
+            flex-direction: column;
+            gap: 1.8vh;
+            scroll-behavior: smooth;
+        }
+
+        /* Scrollbar styling */
+        #chat-messages::-webkit-scrollbar {
+            width: 3px;
+        }
+        #chat-messages::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        #chat-messages::-webkit-scrollbar-thumb {
+            background: rgba(0, 212, 255, 0.2);
+            border-radius: 3px;
+        }
+
+        .message {
+            animation: messageIn 0.6s ease-out forwards;
+            opacity: 0;
+            max-width: 92%;
+        }
+
+        .message-jarvis {
+            align-self: flex-start;
+        }
+
+        .message-user {
+            align-self: flex-end;
+            text-align: right;
+        }
+
+        .message-label {
+            font-family: 'Rajdhani', sans-serif;
+            font-size: clamp(0.55rem, 0.7vw, 0.7rem);
+            font-weight: 600;
+            letter-spacing: 0.15em;
+            margin-bottom: 0.5vh;
+            text-transform: uppercase;
+        }
+
+        .message-jarvis .message-label {
+            color: var(--primary);
+            text-shadow: 0 0 8px rgba(0, 212, 255, 0.4);
+        }
+
+        .message-user .message-label {
+            color: var(--text-muted);
+        }
+
+        .message-text {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: clamp(0.65rem, 0.78vw, 0.8rem);
+            font-weight: 300;
+            line-height: 1.7;
+            letter-spacing: 0.02em;
+        }
+
+        .message-jarvis .message-text {
+            color: var(--text);
+            padding: 1.2vh 1vw;
+            background: rgba(0, 212, 255, 0.04);
+            border-left: 2px solid rgba(0, 212, 255, 0.2);
+            border-radius: 0 0.4rem 0.4rem 0;
+        }
+
+        .message-user .message-text {
+            color: rgba(224, 244, 255, 0.85);
+            padding: 1.2vh 1vw;
+            background: rgba(0, 102, 255, 0.06);
+            border-right: 2px solid rgba(0, 102, 255, 0.25);
+            border-radius: 0.4rem 0 0 0.4rem;
+        }
+
+        /* Hidden input for Phase 2 */
+        #chat-input-area {
+            padding: 1.5vh 1.2vw;
+            border-top: 1px solid var(--border);
+            flex-shrink: 0;
+            display: none;
+        }
+
+        #chat-input {
+            width: 100%;
+            background: rgba(0, 20, 40, 0.6);
+            border: 1px solid var(--border);
+            border-radius: 0.4rem;
+            color: var(--text);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            padding: 1vh 1vw;
+            outline: none;
+        }
+
+        #chat-input:focus {
+            border-color: var(--border-strong);
+            box-shadow: var(--glow-sm);
+        }
+
+        @keyframes messageIn {
+            from {
+                opacity: 0;
+                transform: translateY(1rem);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* ========== STATUS BAR ========== */
+        #status-bar {
+            width: 100%;
+            flex-shrink: 0;
+            border-top: 1px solid rgba(0, 212, 255, 0.2);
+            background: rgba(0, 5, 15, 0.9);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.8vh 2vw;
+            position: relative;
+            z-index: 10;
+        }
+
+        .status-section {
+            font-family: 'Rajdhani', sans-serif;
+            font-size: clamp(0.6rem, 0.75vw, 0.75rem);
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+        }
+
+        #status-time {
+            color: var(--text-muted);
+            min-width: 20vw;
+        }
+
+        #status-state {
+            color: var(--primary);
+            text-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+            animation: statusPulse 3s ease-in-out infinite;
+            text-align: center;
+            font-weight: 600;
+        }
+
+        #status-systems {
+            color: var(--text-muted);
+            text-align: right;
+            min-width: 20vw;
+            opacity: 0.7;
+        }
+
+        @keyframes statusPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        /* ========== BOOT OVERLAY ========== */
+        #boot-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--bg);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            transition: opacity 1s ease-out;
+        }
+
+        #boot-overlay.fade-out {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        #boot-text {
+            font-family: 'Orbitron', sans-serif;
+            font-size: clamp(0.8rem, 1.4vw, 1.3rem);
+            letter-spacing: 0.5em;
+            color: var(--primary);
+            text-shadow: var(--glow-lg);
+            animation: bootFlicker 0.15s ease-in-out 3;
+            text-indent: 0.5em;
+        }
+
+        @keyframes bootFlicker {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        /* ========== HUD DECORATIONS ========== */
+        .hud-label {
+            position: absolute;
+            font-family: 'Rajdhani', sans-serif;
+            font-size: clamp(0.45rem, 0.55vw, 0.55rem);
+            letter-spacing: 0.2em;
+            color: var(--text-muted);
+            opacity: 0.3;
+            text-transform: uppercase;
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        #hud-core-label {
+            bottom: 12%;
+            left: 50%;
+            transform: translateX(-100%);
+        }
+
+        #hud-field-label {
+            top: 12%;
+            left: 15%;
+        }
+    </style>
+</head>
+<body style="background: #000408;">
+    <!-- Boot Overlay -->
+    <div id="boot-overlay">
+        <div id="boot-text">NEURAL LINK ESTABLISHED</div>
+    </div>
+
+    <!-- App Container -->
+    <div id="app">
+        <!-- Header -->
+        <div id="header">
+            <h1>J · A · R · V · I · S</h1>
+            <div class="subtitle">VERSION 1.0 · ONLINE</div>
+            <div id="header-line"></div>
+        </div>
+
+        <!-- Main Content -->
+        <div id="main">
+            <!-- Orb Area -->
+            <div id="orb-area">
+                <div id="three-canvas"></div>
+                <div class="corner-bracket corner-tl"></div>
+                <div class="corner-bracket corner-tr"></div>
+                <div class="corner-bracket corner-bl"></div>
+                <div class="corner-bracket corner-br"></div>
+                <span id="hud-core-label" class="hud-label">ARC REACTOR · CORE</span>
+                <span id="hud-field-label" class="hud-label">PARTICLE FIELD · ACTIVE</span>
+            </div>
+
+            <!-- Chat Panel -->
+            <div id="chat-panel">
+                <div id="chat-header">
+                    <h2>COMM CHANNEL</h2>
+                    <div class="chat-subtitle">Secure Link · Encrypted</div>
+                </div>
+                <div id="chat-messages"></div>
+                <div id="chat-input-area">
+                    <input type="text" id="chat-input" placeholder="Type a command..." autocomplete="off">
+                </div>
+            </div>
+        </div>
+
+        <!-- Status Bar -->
+        <div id="status-bar">
+            <div id="status-time" class="status-section"></div>
+            <div id="status-state" class="status-section">● READY</div>
+            <div id="status-systems" class="status-section">ALL SYSTEMS NOMINAL</div>
+        </div>
+    </div>
+
+    <script>
+    /* ========================================================
+       JARVIS UI — Phase 1 (Mark 1)
+       Single-file interface. No backend. Pure visual shell.
+       ======================================================== */
+
+    (function() {
+        'use strict';
+
+        /* ========== BOOT SEQUENCE ========== */
+        const bootOverlay = document.getElementById('boot-overlay');
+        setTimeout(function() {
+            bootOverlay.classList.add('fade-out');
+        }, 2200);
+        setTimeout(function() {
+            bootOverlay.style.display = 'none';
+        }, 3400);
+
+        /* ========== STATUS BAR — MELBOURNE TIME ========== */
+        const statusTime = document.getElementById('status-time');
+
+        function updateTime() {
+            const now = new Date();
+            const options = {
+                timeZone: 'Australia/Melbourne',
+                year: 'numeric',
+                month: 'short',
+                day: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: false
+            };
+            const formatter = new Intl.DateTimeFormat('en-AU', options);
+            const parts = formatter.formatToParts(now);
+            const get = function(type) {
+                const part = parts.find(function(p) { return p.type === type; });
+                return part ? part.value : '';
+            };
+
+            const tzName = now.toLocaleString('en-AU', { timeZone: 'Australia/Melbourne', timeZoneName: 'short' });
+            const tz = tzName.split(' ').pop();
+
+            statusTime.textContent = get('day') + ' ' + get('month').toUpperCase() + ' ' + get('year') + '  ·  ' +
+                get('hour') + ':' + get('minute') + ':' + get('second') + ' ' + tz;
+        }
+        updateTime();
+        setInterval(updateTime, 1000);
+
+        /* ========== CHAT PANEL ========== */
+        const chatMessages = document.getElementById('chat-messages');
+        const messages = [];
+
+        function addMessage(role, text) {
+            var msg = { role: role, text: text, time: Date.now() };
+            messages.push(msg);
+
+            var el = document.createElement('div');
+            el.className = 'message message-' + (role === 'jarvis' ? 'jarvis' : 'user');
+
+            var labelEl = document.createElement('div');
+            labelEl.className = 'message-label';
+            labelEl.textContent = role === 'jarvis' ? 'JARVIS ›' : 'BOSS ›';
+
+            var textEl = document.createElement('div');
+            textEl.className = 'message-text';
+            textEl.textContent = text;
+
+            el.appendChild(labelEl);
+            el.appendChild(textEl);
+            chatMessages.appendChild(el);
+
+            // Auto-scroll
+            requestAnimationFrame(function() {
+                chatMessages.scrollTop = chatMessages.scrollHeight;
+            });
+        }
+
+        // Sample conversation
+        setTimeout(function() {
+            addMessage('jarvis', 'Good morning Boss. All systems are online and operational.');
+        }, 3000);
+        setTimeout(function() {
+            addMessage('user', 'Status report.');
+        }, 4200);
+        setTimeout(function() {
+            addMessage('jarvis', 'Azure server running at optimal capacity. Morning briefing delivered at 08:00 AEST. No anomalies detected.');
+        }, 5600);
+        setTimeout(function() {
+            addMessage('jarvis', 'Neural link is stable. Particle field density at 98.7%. All subsystems reporting green across the board.');
+        }, 7200);
+
+        /* ========== THREE.JS — ORB & PARTICLES ========== */
+        var container = document.getElementById('three-canvas');
+        var scene = new THREE.Scene();
+
+        // Camera
+        var camera = new THREE.PerspectiveCamera(
+            60,
+            container.clientWidth / container.clientHeight,
+            0.1,
+            1000
+        );
+        camera.position.z = 5;
+
+        // Renderer
+        var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setClearColor(0x000000, 0);
+        container.appendChild(renderer.domElement);
+
+        // Lighting
+        var ambientLight = new THREE.AmbientLight(0x112244, 0.6);
+        scene.add(ambientLight);
+
+        var pointLight = new THREE.PointLight(0x00d4ff, 1.5, 20);
+        pointLight.position.set(0, 4, 3);
+        scene.add(pointLight);
+
+        var pointLight2 = new THREE.PointLight(0x0044aa, 0.8, 15);
+        pointLight2.position.set(-3, -2, 2);
+        scene.add(pointLight2);
+
+        // Orb Group
+        var orbGroup = new THREE.Group();
+        scene.add(orbGroup);
+
+        // Inner Core
+        var coreGeo = new THREE.SphereGeometry(1.0, 64, 64);
+        var coreMat = new THREE.MeshPhongMaterial({
+            color: 0x0066ff,
+            emissive: 0x003388,
+            emissiveIntensity: 0.8,
+            shininess: 100,
+            transparent: true,
+            opacity: 0.95
+        });
+        var coreMesh = new THREE.Mesh(coreGeo, coreMat);
+        orbGroup.add(coreMesh);
+
+        // Mid Shell
+        var midGeo = new THREE.SphereGeometry(1.3, 48, 48);
+        var midMat = new THREE.MeshPhongMaterial({
+            color: 0x00aaff,
+            emissive: 0x004488,
+            emissiveIntensity: 0.3,
+            shininess: 60,
+            transparent: true,
+            opacity: 0.12,
+            side: THREE.DoubleSide
+        });
+        var midMesh = new THREE.Mesh(midGeo, midMat);
+        orbGroup.add(midMesh);
+
+        // Outer Glow Shell
+        var outerGeo = new THREE.SphereGeometry(1.7, 32, 32);
+        var outerMat = new THREE.MeshPhongMaterial({
+            color: 0x00d4ff,
+            emissive: 0x002244,
+            emissiveIntensity: 0.2,
+            transparent: true,
+            opacity: 0.06,
+            side: THREE.DoubleSide
+        });
+        var outerMesh = new THREE.Mesh(outerGeo, outerMat);
+        orbGroup.add(outerMesh);
+
+        // Wireframe accent
+        var wireGeo = new THREE.SphereGeometry(1.35, 24, 24);
+        var wireMat = new THREE.MeshBasicMaterial({
+            color: 0x00d4ff,
+            wireframe: true,
+            transparent: true,
+            opacity: 0.06
+        });
+        var wireMesh = new THREE.Mesh(wireGeo, wireMat);
+        orbGroup.add(wireMesh);
+
+        /* ========== PARTICLE SYSTEM ========== */
+        var particleCount = 200;
+        var particleGeo = new THREE.BufferGeometry();
+        var positions = new Float32Array(particleCount * 3);
+        var velocities = new Float32Array(particleCount * 3);
+        var particleRadii = new Float32Array(particleCount);
+
+        for (var i = 0; i < particleCount; i++) {
+            var theta = Math.random() * Math.PI * 2;
+            var phi = Math.acos(2 * Math.random() - 1);
+            var r = 2.5 + Math.random() * 1.5;
+
+            positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+            positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+            positions[i * 3 + 2] = r * Math.cos(phi);
+
+            velocities[i * 3] = (Math.random() - 0.5) * 0.002;
+            velocities[i * 3 + 1] = (Math.random() - 0.5) * 0.002;
+            velocities[i * 3 + 2] = (Math.random() - 0.5) * 0.002;
+
+            particleRadii[i] = r;
+        }
+
+        particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+        var particleMat = new THREE.PointsMaterial({
+            color: 0x00d4ff,
+            size: 0.035,
+            transparent: true,
+            opacity: 0.7,
+            blending: THREE.AdditiveBlending,
+            sizeAttenuation: true
+        });
+
+        var particles = new THREE.Points(particleGeo, particleMat);
+        scene.add(particles);
+
+        /* ========== ANIMATION LOOP ========== */
+        function animate() {
+            requestAnimationFrame(animate);
+
+            var time = Date.now() * 0.001;
+
+            // Orb rotation
+            orbGroup.rotation.y += 0.003;
+            wireMesh.rotation.y -= 0.005;
+            wireMesh.rotation.x += 0.002;
+
+            // Orb pulsing
+            var scale = 1 + Math.sin(time * 1.2) * 0.04;
+            orbGroup.scale.set(scale, scale, scale);
+
+            // Core emissive pulse
+            coreMat.emissiveIntensity = 0.6 + Math.sin(time * 2) * 0.25;
+            midMat.opacity = 0.1 + Math.sin(time * 1.5) * 0.04;
+            outerMat.opacity = 0.05 + Math.sin(time * 0.8) * 0.025;
+
+            // Particle animation
+            var posArray = particleGeo.attributes.position.array;
+            for (var i = 0; i < particleCount; i++) {
+                var idx = i * 3;
+                var x = posArray[idx];
+                var y = posArray[idx + 1];
+                var z = posArray[idx + 2];
+
+                // Orbit around Y axis
+                var angle = 0.003 + (i % 5) * 0.0005;
+                var cosA = Math.cos(angle);
+                var sinA = Math.sin(angle);
+                var nx = x * cosA - z * sinA;
+                var nz = x * sinA + z * cosA;
+
+                posArray[idx] = nx + velocities[idx];
+                posArray[idx + 1] = y + velocities[idx + 1] + Math.sin(time + i) * 0.0005;
+                posArray[idx + 2] = nz + velocities[idx + 2];
+
+                // Keep particles within bounds
+                var dist = Math.sqrt(posArray[idx] * posArray[idx] + posArray[idx + 1] * posArray[idx + 1] + posArray[idx + 2] * posArray[idx + 2]);
+                if (dist > 4.5 || dist < 2.0) {
+                    var targetR = particleRadii[i];
+                    var factor = targetR / dist;
+                    posArray[idx] *= factor;
+                    posArray[idx + 1] *= factor;
+                    posArray[idx + 2] *= factor;
+                }
+            }
+            particleGeo.attributes.position.needsUpdate = true;
+
+            // Particle rotation (group-level)
+            particles.rotation.y += 0.0008;
+
+            // Point light animation
+            pointLight.intensity = 1.3 + Math.sin(time * 1.8) * 0.3;
+
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        /* ========== RESIZE HANDLER ========== */
+        window.addEventListener('resize', function() {
+            var w = container.clientWidth;
+            var h = container.clientHeight;
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            renderer.setSize(w, h);
+        });
+
+    })();
+    </script>
+</body>
+</html>
